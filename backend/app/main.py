@@ -34,7 +34,7 @@ def overview() -> dict[str, object]:
     return store.overview()
 
 
-# 资源路由含 /api/{module}，必须放在 health / overview 之后注册，
-# 否则固定路径会被动态路径抢先匹配。
+# 固定路径（确认回执、证据清册）先注册；资源路由含 /api/{module}，
+# 必须放在 health / overview 之后，否则动态路径会把固定路径抢先匹配。
 for module in ROUTERS:
     app.include_router(module.router)

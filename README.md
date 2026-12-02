@@ -77,3 +77,30 @@ npm run dev
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 确认事务与证据清册
+
+工序验收和竣工移交的确认都走 `app/services/confirmations.py` 里的
+`ConfirmationTransaction`，四步分开实现：记录定位 `locate`、领域否决
+`domain_veto`、状态归并 `merge`、答复生成 `reply`。业务回执文案保持原样，
+前端按钮和输入输出不变。
+
+- **幂等回执**：动作请求可带 `request_id`（或 `Idempotency-Key` 头）。同一对象、
+  同一动作、同一请求号只办理一次；提交后丢回包，重进原请求会重放原回执。
+  请求号被复用到另一条无关联记录时按新办理处理。
+- **原子提交**：状态、回执、证据版本、移交待办在同一个事务里落库；事务中途
+  返回或异常都会整体回滚，不留半办理的记录。
+- **证据版本**：记录状态每真正变化一次就推进一次版本号，旧的证据清册据此
+  判断是否过期。
+- **证据清册**：凭确认回执取出（`POST /api/evidence-ledgers`），固化当时的
+  验收、浇筑与检测报告版本。现场签收（`POST /api/evidence-ledgers/{id}/signoff`）
+  必须带回原清册版本；迟到的清册只写入历史核对，状态记为「已失效」，不能替
+  当前证据办理。
+- **移交证据待办**：工序验收确认结果同步到 `/api/evidence-todos`，移交时采用
+  的清册必须已签收、未换版，且验收与报告属于同一轮有效证据。
+- **核对入口**：`GET /api/confirmations` 按对象或请求号查回执，核对真实有无
+  办理；`GET /api/evidence-ledgers`、`GET /api/evidence-todos/summary` 查看
+  清册和待办。
+
+场景验收：`cd backend && PYTHONPATH=. .venv/bin/python tests/test_confirmations.py`
+
